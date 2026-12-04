@@ -26,6 +26,9 @@ type ConfigOptions struct {
 	ShowRemoteSpeed    bool     `json:"show_remote_speed" yaml:"show_remote_speed"`
 	HealthCheckTimeout int      `json:"healthcheck_timeout" yaml:"healthcheck_timeout"`
 	HealthCheckConnection int 	`json:"healthcheck_connection" yaml:"healthcheck_connection"`
+	HealthCheckURL        string `json:"healthcheck_url" yaml:"healthcheck_url"`
+	HealthCheckConfirmURL string `json:"healthcheck_confirm_url" yaml:"healthcheck_confirm_url"`
+	HealthCheckAttempts   int    `json:"healthcheck_attempts" yaml:"healthcheck_attempts"`
 	SpeedTest          bool     `json:"speedtest" yaml:"speedtest"`
 	SpeedConnection    int      `json:"speed_connection" yaml:"speed_connection"`
 	SpeedTimeout       int      `json:"speed_timeout" yaml:"speed_timeout"`
@@ -75,6 +78,15 @@ func Parse(path string) error {
 	}
 	if Config.HealthCheckConnection == 0{
 		Config.HealthCheckConnection = 100
+	}
+	if Config.HealthCheckURL == "" {
+		Config.HealthCheckURL = "http://www.gstatic.com/generate_204"
+	}
+	if Config.HealthCheckConfirmURL == "" {
+		Config.HealthCheckConfirmURL = "https://www.gstatic.com/generate_204"
+	}
+	if Config.HealthCheckAttempts == 0 {
+		Config.HealthCheckAttempts = 2
 	}
 	if Config.SpeedConnection == 0{
 		Config.SpeedConnection = 15

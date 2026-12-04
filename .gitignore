@@ -10,8 +10,9 @@ tmp/*
 
 # Test binary, build with `go test -c`
 *.test
-# Manually add it if neccessary
+# Test fixtures are ignored, but this project's unit tests are tracked
 *_test.*
+!internal/**/*_test.go
 
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out

@@ -63,8 +63,11 @@ port:           # default: 80
 cron_interval: 15       # default: 15  minutes
 show_remote_speed: true # default false
 
-healthcheck_timeout:    # default 5
-healthcheck_connection: # default 100
+healthcheck_timeout:    # default 5, seconds per attempt
+healthcheck_connection: # default 100, concurrent checks
+healthcheck_attempts:   # default 2, attempts per proxy before dropping it
+healthcheck_url:        # default http://www.gstatic.com/generate_204 (must answer 204)
+healthcheck_confirm_url: # default https://www.gstatic.com/generate_204, set off/none to skip the TLS confirm stage
 
 speedtest:            # default false
 speed_timeout:         # default 10

@@ -73,6 +73,9 @@ show_remote_speed: true # default false
 
 healthcheck_timout:     # default 5
 healthcheck_connection: # default 100
+healthcheck_attempts:   # default 2，每个节点最多尝试次数
+healthcheck_url:        # default http://www.gstatic.com/generate_204，必须返回 204
+healthcheck_confirm_url: # default https://www.gstatic.com/generate_204，设为 off/none 可跳过 TLS 复核阶段
 
 speedtest:            # default false
 speed_connection:     # default 5
@@ -100,6 +103,9 @@ proxy_port: 7890           # 本地混合代理端口，支持 SOCKS5 + HTTP CON
 - `speed_timeout`：单个节点测速时间限制，默认值为 10，单位为秒。超过此时间限制的节点会测速失败
 - `healthcheck_timeout`：单个节点健康检测时间限制，默认值为 5，单位为秒。超过此时间限制的节点为无效节点
 - `healthcheck_connection`：节点健康检测并发连接数，默认值为 100。丢失大量可用节点时可大幅减少此项数值。
+- `healthcheck_attempts`：每个节点健康检测的尝试次数，默认值为 2。免费节点冷启动较慢，单次检测容易误杀。
+- `healthcheck_url`：健康检测目标地址，默认 `http://www.gstatic.com/generate_204`。只有精确返回 204 才算通过，避免被劫持页面误判为可用。
+- `healthcheck_confirm_url`：第二阶段 TLS 复核地址，默认 `https://www.gstatic.com/generate_204`。只有能承载 HTTPS 流量的节点才会保留，设为 `off` 可跳过。
 - `retry_with_proxy`：是否用健康的代理节点重试直连失败的 server_url，默认关闭
 - `retry_max_proxies`：每个失败 URL 最多尝试使用几个可用代理去重试，默认 10
 - `proxy_port`：本地混合代理端口，默认 7890。支持 SOCKS5 和 HTTP CONNECT 两种协议

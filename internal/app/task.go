@@ -38,7 +38,7 @@ func InitApp() error{
 	log.Println("Number of proxies:", cache.AllProxiesCount)
 
 	log.Println("Now proceeding health check...")
-	proxies = healthcheck.CleanBadProxiesWithGrpool(proxies)
+	proxies = HealthCheckProxies(proxies)
 	log.Println("Phase 1 usable proxy count: ", len(proxies))
 
 	// Phase 2: Retry failed URLs using healthy proxies
@@ -47,7 +47,7 @@ func InitApp() error{
 		newProxies := retryFailedURLs(failedURLs, proxies)
 		if len(newProxies) > 0 {
 			log.Printf("Phase 2: got %d new proxies, health checking only new ones\n", len(newProxies))
-			newProxies = healthcheck.CleanBadProxiesWithGrpool(newProxies)
+			newProxies = HealthCheckProxies(newProxies)
 			log.Printf("Phase 2: %d new proxies passed health check\n", len(newProxies))
 			if len(newProxies) > 0 {
 				proxies = append(proxies, newProxies...)
