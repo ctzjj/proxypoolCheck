@@ -74,6 +74,37 @@ func TestVisionFlowDroppedOffTCP(t *testing.T) {
 	}
 }
 
+// Plain http and socks5 proxies carry traffic unencrypted and are trivial to
+// fingerprint, so they never reach the pool. Every encrypted protocol stays.
+func TestPlainProxiesDropped(t *testing.T) {
+	body := []byte(`proxies:
+  - {name: plain-http, type: http, server: 1.1.1.1, port: 8080}
+  - {name: plain-socks, type: socks5, server: 2.2.2.2, port: 1080}
+  - {name: keep-ss, type: ss, server: 3.3.3.3, port: 8388, cipher: aes-256-gcm, password: p}
+  - {name: keep-ssr, type: ssr, server: 4.4.4.4, port: 8389, cipher: aes-256-cfb, password: p, protocol: origin, obfs: plain}
+  - {name: keep-vmess, type: vmess, server: 5.5.5.5, port: 443, uuid: u1, cipher: auto}
+  - {name: keep-vless, type: vless, server: 6.6.6.6, port: 443, uuid: u2}
+  - {name: keep-trojan, type: trojan, server: 7.7.7.7, port: 443, password: p}
+`)
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	got := make([]string, 0, len(list))
+	for _, p := range list {
+		got = append(got, p.BaseInfo().Name)
+	}
+	want := []string{"keep-ss", "keep-ssr", "keep-vmess", "keep-vless", "keep-trojan"}
+	if len(got) != len(want) {
+		t.Fatalf("expected %v, got %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("expected %v, got %v", want, got)
+		}
+	}
+}
+
 // Meta-only protocols must survive parsing and carry their options through.
 func TestExtProxyKeepsOptions(t *testing.T) {
 	body := []byte(`proxies:
