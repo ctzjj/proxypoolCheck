@@ -150,6 +150,10 @@ var extTypes = map[string]bool{
 	"hysteria":  true,
 	"anytls":    true,
 	"tuic":      true,
+	// proxypool has no types for these either, but the Meta core dials them and
+	// many free subscriptions still publish plain HTTP/SOCKS5 proxies.
+	"http":   true,
+	"socks5": true,
 }
 
 // parseLineFormat handles "- {json}" lines and raw proxy links.
