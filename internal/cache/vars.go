@@ -9,5 +9,15 @@ var (
 
 	UsableProxiesCount = 0
 
+	// TypeCounts breaks the pool down by protocol for the dashboard. It is a
+	// slice, not fixed fields, so protocols the core gains later show up
+	// without touching the template again.
+	TypeCounts []TypeCount
+
 	LastCrawlTime = "Loading……"
 )
+
+type TypeCount struct {
+	Type  string
+	Count int
+}

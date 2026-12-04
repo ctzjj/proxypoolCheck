@@ -51,6 +51,7 @@ func setupRouter() {
 			"ssr_proxies_count":    appcache.SSRProxiesCount,
 			"vmess_proxies_count":  appcache.VmessProxiesCount,
 			"trojan_proxies_count": appcache.TrojanProxiesCount,
+			"type_counts":          appcache.TypeCounts,
 			"useful_proxies_count": appcache.UsableProxiesCount,
 			"last_crawl_time":      appcache.LastCrawlTime,
 			"version":              version,

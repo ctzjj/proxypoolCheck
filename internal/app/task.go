@@ -6,6 +6,7 @@ import (
 	"github.com/ssrlive/proxypoolCheck/config"
 	"github.com/ssrlive/proxypoolCheck/internal/cache"
 	"log"
+	"sort"
 	"time"
 )
 
@@ -74,11 +75,50 @@ func InitApp() error {
 	return nil
 }
 
+// preferredTypeOrder keeps the dashboard stable; anything else follows in
+// alphabetical order.
+var preferredTypeOrder = []string{
+	"ss", "ssr", "vmess", "trojan",
+	"vless", "hysteria2", "hysteria", "anytls", "tuic",
+	"http", "socks5",
+}
+
+func countByType(proxies proxy.ProxyList) []cache.TypeCount {
+	counts := make(map[string]int, 8)
+	for _, p := range proxies {
+		if p == nil {
+			continue
+		}
+		counts[p.TypeName()]++
+	}
+
+	out := make([]cache.TypeCount, 0, len(counts))
+	seen := make(map[string]bool, len(counts))
+	for _, t := range preferredTypeOrder {
+		if n, ok := counts[t]; ok {
+			out = append(out, cache.TypeCount{Type: t, Count: n})
+			seen[t] = true
+		}
+	}
+	rest := make([]string, 0, len(counts))
+	for t := range counts {
+		if !seen[t] {
+			rest = append(rest, t)
+		}
+	}
+	sort.Strings(rest)
+	for _, t := range rest {
+		out = append(out, cache.TypeCount{Type: t, Count: counts[t]})
+	}
+	return out
+}
+
 func updateProxyStats(proxies proxy.ProxyList) {
 	cache.AllProxiesCount = len(proxies)
 	cache.SSProxiesCount = proxies.TypeLen("ss")
 	cache.SSRProxiesCount = proxies.TypeLen("ssr")
 	cache.VmessProxiesCount = proxies.TypeLen("vmess")
 	cache.TrojanProxiesCount = proxies.TypeLen("trojan")
+	cache.TypeCounts = countByType(proxies)
 	cache.LastCrawlTime = fmt.Sprint(time.Now().In(location).Format("2006-01-02 15:04:05"))
 }
