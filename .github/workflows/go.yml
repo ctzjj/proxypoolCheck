@@ -23,16 +23,10 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.23.x'
-
-      - name: Cache go module
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
+          # setup-go caches the module and build caches itself. An extra
+          # actions/cache step on the same paths restored the same tree twice
+          # and the second extract failed with "File exists" on every file.
+          cache: true
 
       - name: Get dependencies and run test
         run: |
