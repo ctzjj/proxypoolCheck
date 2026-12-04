@@ -13,6 +13,8 @@ var location = time.FixedZone("CST", 8*3600)
 
 // Get all usable proxies from proxypool server and set app vars
 func InitApp() error {
+	applyMetaLogLevel()
+
 	// Load cached rules and persisted strategy
 	GetRuleManager().LoadCache()
 	LoadStrategy()

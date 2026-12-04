@@ -76,6 +76,7 @@ healthcheck_connection: # default 100, concurrent checks
 healthcheck_attempts:   # default 2, attempts per proxy before dropping it
 healthcheck_url:        # default http://www.gstatic.com/generate_204 (must answer 204)
 healthcheck_confirm_url: # default https://www.gstatic.com/generate_204, set off/none to skip the TLS confirm stage
+meta_log_level: silent  # proxy core log level: silent/error/warning/info/debug
 
 speedtest:            # default false
 speed_timeout:         # default 10

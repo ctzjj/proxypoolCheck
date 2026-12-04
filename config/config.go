@@ -29,6 +29,7 @@ type ConfigOptions struct {
 	HealthCheckURL        string              `json:"healthcheck_url" yaml:"healthcheck_url"`
 	HealthCheckConfirmURL string              `json:"healthcheck_confirm_url" yaml:"healthcheck_confirm_url"`
 	HealthCheckAttempts   int                 `json:"healthcheck_attempts" yaml:"healthcheck_attempts"`
+	MetaLogLevel          string              `json:"meta_log_level" yaml:"meta_log_level"`
 	SpeedTest             bool                `json:"speedtest" yaml:"speedtest"`
 	SpeedConnection       int                 `json:"speed_connection" yaml:"speed_connection"`
 	SpeedTimeout          int                 `json:"speed_timeout" yaml:"speed_timeout"`
@@ -87,6 +88,9 @@ func Parse(path string) error {
 	}
 	if Config.HealthCheckAttempts == 0 {
 		Config.HealthCheckAttempts = 2
+	}
+	if Config.MetaLogLevel == "" {
+		Config.MetaLogLevel = "silent"
 	}
 	if Config.SpeedConnection == 0 {
 		Config.SpeedConnection = 15

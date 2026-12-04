@@ -48,6 +48,32 @@ proxies:
 	}
 }
 
+// vision flow only works over raw TCP; keeping it on ws/grpc nodes makes the
+// core reject the connection outright.
+func TestVisionFlowDroppedOffTCP(t *testing.T) {
+	body := []byte(`proxies:
+  - {name: ws, type: vless, server: 1.1.1.1, port: 443, uuid: u1, network: ws, flow: xtls-rprx-vision, ws-opts: {path: /x}}
+  - {name: grpc, type: vless, server: 2.2.2.2, port: 443, uuid: u2, network: grpc, flow: xtls-rprx-vision, grpc-opts: {grpc-service-name: s}}
+  - {name: tcp, type: vless, server: 3.3.3.3, port: 443, uuid: u3, network: tcp, flow: xtls-rprx-vision}
+`)
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("expected 3 proxies, got %d", len(list))
+	}
+	for i, name := range []string{"ws", "grpc"} {
+		ext := list[i].(*ExtProxy)
+		if _, ok := ext.CloneOptions()["flow"]; ok {
+			t.Fatalf("%s node must not keep flow, got %v", name, ext.CloneOptions())
+		}
+	}
+	if _, ok := list[2].(*ExtProxy).CloneOptions()["flow"]; !ok {
+		t.Fatal("tcp node must keep flow")
+	}
+}
+
 // Meta-only protocols must survive parsing and carry their options through.
 func TestExtProxyKeepsOptions(t *testing.T) {
 	body := []byte(`proxies:

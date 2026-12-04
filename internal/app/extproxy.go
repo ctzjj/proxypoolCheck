@@ -21,12 +21,31 @@ type ExtProxy struct {
 }
 
 func NewExtProxy(opts map[string]any) *ExtProxy {
+	sanitizeMetaOptions(opts)
 	e := &ExtProxy{opts: opts}
 	e.Base.Name = stringOption(opts, "name")
 	e.Base.Server = stringOption(opts, "server")
 	e.Base.Type = stringOption(opts, "type")
 	e.Base.Port = intOption(opts, "port")
 	return e
+}
+
+// sanitizeMetaOptions removes options that make the Meta core fail outright.
+//
+// flow=xtls-rprx-vision only works on a raw TCP connection, but subscriptions
+// routinely apply it to ws/grpc nodes as part of a template. The core then
+// refuses the connection ("not a valid supported TLS connection"), so the node
+// can never pass a health check even when the server itself is fine.
+func sanitizeMetaOptions(opts map[string]any) {
+	flow, hasFlow := opts["flow"].(string)
+	if !hasFlow || flow == "" {
+		return
+	}
+	network, _ := opts["network"].(string)
+	if network == "" || network == "tcp" {
+		return
+	}
+	delete(opts, "flow")
 }
 
 func stringOption(opts map[string]any, key string) string {

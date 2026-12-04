@@ -80,6 +80,7 @@ healthcheck_connection: # default 100
 healthcheck_attempts:   # default 2，每个节点最多尝试次数
 healthcheck_url:        # default http://www.gstatic.com/generate_204，必须返回 204
 healthcheck_confirm_url: # default https://www.gstatic.com/generate_204，设为 off/none 可跳过 TLS 复核阶段
+meta_log_level: silent  # 代理内核日志级别：silent/error/warning/info/debug
 
 speedtest:            # default false
 speed_connection:     # default 5
