@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"io/ioutil"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -72,11 +73,27 @@ func setupRouter() {
 	})
 
 	router.GET("/clash/config", func(c *gin.Context) {
-		c.HTML(http.StatusOK, "assets/html/clash-config.yaml", gin.H{
+		data := gin.H{
 			"domain":  config.Config.Domain,
 			"request": config.Config.Request,
 			"port":    config.Config.Port,
-		})
+		}
+		// proxy-providers 的 url 必须与客户端实际访问入口一致，
+		// 用本次请求的协议/域名/端口覆盖静态配置，避免地址不一致导致拉取节点失败
+		if scheme, host, ok := requestOrigin(c); ok {
+			domain, port := host, ""
+			if h, p, err := net.SplitHostPort(host); err == nil {
+				domain, port = h, p
+			} else if scheme == "https" {
+				port = "443"
+			} else {
+				port = "80"
+			}
+			data["domain"] = domain
+			data["request"] = scheme
+			data["port"] = port
+		}
+		c.HTML(http.StatusOK, "assets/html/clash-config.yaml", data)
 	})
 	router.GET("/clash/localconfig", func(c *gin.Context) {
 		c.HTML(http.StatusOK, "assets/html/clash-config-local.yaml", gin.H{
@@ -309,6 +326,26 @@ func Run() {
 	if err != nil {
 		log.Fatalf("[router.go] Web server starting failed. Make sure your port %s has not been used. \n%s", servePort, err.Error())
 	}
+}
+
+// requestOrigin 返回客户端访问本服务时实际使用的协议和 Host（域名[:端口]）。
+// 优先采用反代会传递的 X-Forwarded-* 头，其次用请求本身的 TLS 状态和 Host 头。
+func requestOrigin(c *gin.Context) (scheme string, host string, ok bool) {
+	host = c.Request.Host
+	if xf := c.GetHeader("X-Forwarded-Host"); xf != "" {
+		host = xf
+	}
+	if host == "" {
+		return "", "", false
+	}
+	scheme = "http"
+	if c.Request.TLS != nil {
+		scheme = "https"
+	}
+	if xp := c.GetHeader("X-Forwarded-Proto"); xp != "" {
+		scheme = xp
+	}
+	return scheme, host, true
 }
 
 func injectDrawer(path string) {
