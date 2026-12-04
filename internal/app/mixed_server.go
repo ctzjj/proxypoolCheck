@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -171,10 +172,14 @@ func handleHTTP(conn net.Conn, br *bufio.Reader) {
 	if err != nil {
 		return
 	}
-	if !strings.HasPrefix(req, "CONNECT ") {
+	if strings.HasPrefix(req, "CONNECT ") {
+		handleConnect(conn, br, req)
 		return
 	}
+	handleForward(conn, br, req)
+}
 
+func handleConnect(conn net.Conn, br *bufio.Reader, req string) {
 	parts := strings.Fields(req)
 	if len(parts) < 2 {
 		return
@@ -192,13 +197,87 @@ func handleHTTP(conn net.Conn, br *bufio.Reader) {
 	target, err := dialSelectedOrDirect(host, portStr)
 	if err != nil {
 		log.Printf("HTTP CONNECT dial error: %s\n", err.Error())
-		conn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\n\r\n"))
+		writeHTTPError(conn, "502 Bad Gateway")
 		return
 	}
 	defer target.Close()
 
 	conn.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
 	relay(br, conn, target)
+}
+
+// handleForward serves plain HTTP requests. Clients send those in absolute
+// form ("GET http://host/path HTTP/1.1") rather than opening a CONNECT
+// tunnel, so without this a browser pointed at the mixed port would load
+// https pages and fail on every plain http one.
+func handleForward(conn net.Conn, br *bufio.Reader, req string) {
+	lines := strings.Split(req, "\r\n")
+	parts := strings.Fields(lines[0])
+	if len(parts) < 3 {
+		writeHTTPError(conn, "400 Bad Request")
+		return
+	}
+
+	u, err := url.Parse(parts[1])
+	if err != nil || u.Host == "" || u.Scheme != "http" {
+		// CONNECT is the only way to carry https.
+		writeHTTPError(conn, "400 Bad Request")
+		return
+	}
+
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	upstream, err := dialSelectedOrDirect(u.Hostname(), port)
+	if err != nil {
+		log.Printf("HTTP forward dial error: %s\n", err.Error())
+		writeHTTPError(conn, "502 Bad Gateway")
+		return
+	}
+	defer upstream.Close()
+
+	uri := u.RequestURI()
+	if uri == "" {
+		uri = "/"
+	}
+
+	var b strings.Builder
+	b.WriteString(parts[0] + " " + uri + " " + parts[2] + "\r\n")
+
+	contentLength := 0
+	for _, line := range lines[1:] {
+		if line == "" {
+			continue
+		}
+		lower := strings.ToLower(line)
+		// hop-by-hop headers must not be forwarded
+		if strings.HasPrefix(lower, "proxy-connection:") ||
+			strings.HasPrefix(lower, "proxy-authorization:") ||
+			strings.HasPrefix(lower, "connection:") ||
+			strings.HasPrefix(lower, "keep-alive:") {
+			continue
+		}
+		if strings.HasPrefix(lower, "content-length:") {
+			fmt.Sscanf(strings.TrimSpace(line[len("content-length:"):]), "%d", &contentLength)
+		}
+		b.WriteString(line + "\r\n")
+	}
+	b.WriteString("Connection: close\r\n\r\n")
+
+	if _, err := upstream.Write([]byte(b.String())); err != nil {
+		return
+	}
+	if contentLength > 0 {
+		if _, err := io.CopyN(upstream, br, int64(contentLength)); err != nil {
+			return
+		}
+	}
+	relay(br, conn, upstream)
+}
+
+func writeHTTPError(conn net.Conn, status string) {
+	conn.Write([]byte("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
 }
 
 func readHTTPRequest(br *bufio.Reader) (string, error) {
