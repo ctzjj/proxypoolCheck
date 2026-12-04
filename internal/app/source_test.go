@@ -1,0 +1,101 @@
+package app
+
+import (
+	"encoding/base64"
+	"strings"
+	"testing"
+)
+
+func TestParseProxypoolJSONLines(t *testing.T) {
+	body := []byte(`proxies:
+- {"name":"US_1","server":"1.2.3.4","port":443,"type":"trojan","password":"x","sni":""}
+- {"name":"NULL","server":"NULL","port":11708,"type":"ssr","password":"x","cipher":"aes-256-cfb","protocol":"origin","obfs":"http_simple"}
+`)
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("expected the NULL placeholder to be dropped, got %d entries", len(list))
+	}
+	if got := list[0].BaseInfo().Name; got != "US_1" {
+		t.Fatalf("unexpected name %q", got)
+	}
+}
+
+func TestParseClashYAML(t *testing.T) {
+	body := []byte(`port: 7890
+proxies:
+  - {name: "CA 1", type: trojan, server: 5.6.7.8, port: 443, password: pw, sni: a.com}
+  - {name: "CA 2", type: ss, server: 9.9.9.9, port: 8388, cipher: aes-256-gcm, password: pw}
+  - {name: "unsupported", type: vless, server: 1.1.1.1, port: 443}
+`)
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 supported proxies, got %d", len(list))
+	}
+	if list[0].TypeName() != "trojan" || list[1].TypeName() != "ss" {
+		t.Fatalf("unexpected types %q %q", list[0].TypeName(), list[1].TypeName())
+	}
+	if got := list[0].BaseInfo().Name; got != "CA 1" {
+		t.Fatalf("expected the yaml name to be preserved, got %q", got)
+	}
+}
+
+func TestParseBase64LinkList(t *testing.T) {
+	links := strings.Join([]string{
+		"trojan://pass@1.2.3.4:443#trojan-one",
+		"ss://YWVzLTI1Ni1nY206c2VjcmV0@5.6.7.8:8388#ss-one",
+	}, "\n")
+	body := []byte(base64.StdEncoding.EncodeToString([]byte(links)))
+
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 proxies, got %d", len(list))
+	}
+	if list[0].TypeName() != "trojan" || list[1].TypeName() != "ss" {
+		t.Fatalf("unexpected types %q %q", list[0].TypeName(), list[1].TypeName())
+	}
+}
+
+func TestParsePlainLinkList(t *testing.T) {
+	body := []byte("trojan://pass@1.2.3.4:443#one\n\n# comment\nvmess://not-base64\n")
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("expected 1 proxy, got %d", len(list))
+	}
+}
+
+func TestParseRejectsGarbage(t *testing.T) {
+	if _, err := parseProxiesBody([]byte("<html><body>404 not found</body></html>")); err == nil {
+		t.Fatal("expected an error for a non-subscription payload")
+	}
+	if _, err := parseProxiesBody([]byte("   \n\t ")); err == nil {
+		t.Fatal("expected an error for an empty payload")
+	}
+}
+
+func TestFormatURL(t *testing.T) {
+	cases := map[string]string{
+		"https://example.com":                              "https://example.com/clash/proxies",
+		"https://example.com/clash/proxies":                "https://example.com/clash/proxies",
+		"https://example.com/clash/proxies?type=vmess":     "https://example.com/clash/proxies?type=vmess",
+		"http://1.2.3.4:12580/":                            "http://1.2.3.4:12580/clash/proxies",
+		"https://raw.githubusercontent.com/a/b/clash.yaml": "https://raw.githubusercontent.com/a/b/clash.yaml",
+		"https://example.com/sub.txt":                      "https://example.com/sub.txt",
+	}
+	for in, want := range cases {
+		if got := formatURL(in); got != want {
+			t.Errorf("formatURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

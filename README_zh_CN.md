@@ -58,6 +58,10 @@ $ go run main.go -c ./config/config.yaml
 
 ```yaml
 # proxypool远程服务器的地址，空白为http://127.0.0.1:8080
+# 支持三种格式，可混用：
+#   1) proxypool 服务器地址或 /clash/proxies 接口
+#   2) Clash YAML 订阅（仅采用 ss/ssr/vmess/trojan 节点）
+#   3) 节点链接订阅（每行一条 ss/ssr/vmess/trojan 链接，可 base64 编码）
 server_url:
   - https://example.proxypoolserver.com
   - https://example.proxypoolserver.com/clash/proxies?type=vmess

@@ -58,24 +58,23 @@ func retryFailedURLs(failedURLs []string, usableProxies proxy.ProxyList) proxy.P
 			}
 
 			log.Printf("Retry %s via %s success\n", urlStr, p.BaseInfo().Name)
-			lines := strings.Split(string(body), "\n")
+			list, err := parseProxiesBody(body)
+			if err != nil {
+				log.Printf("Retry %s: %s\n", urlStr, err.Error())
+				continue
+			}
 			count := 0
-			for i, line := range lines {
-				if i == 0 || len(line) < 2 {
+			for _, item := range list {
+				pp, ok := usableProxy(item)
+				if !ok {
 					continue
 				}
-				line = line[2:]
-				if pp, ok := convert2Proxy(line); ok {
-					if i == 1 && pp.BaseInfo().Name == "NULL" {
-						continue
-					}
-					if config.Config.ShowRemoteSpeed {
-						name := strings.Replace(pp.BaseInfo().Name, " |", "_", 1)
-						pp.SetName(name)
-					}
-					newProxies = append(newProxies, pp)
-					count++
+				if config.Config.ShowRemoteSpeed {
+					name := strings.Replace(pp.BaseInfo().Name, " |", "_", 1)
+					pp.SetName(name)
 				}
+				newProxies = append(newProxies, pp)
+				count++
 			}
 			log.Printf("Retry %s: parsed %d proxies via %s\n", urlStr, count, p.BaseInfo().Name)
 			fetched = true

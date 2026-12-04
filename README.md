@@ -50,6 +50,10 @@ make
 
 ```yaml
 # proxypool remote server url. Blank for http://127.0.0.1:8080
+# Three payload formats are accepted and can be mixed freely:
+#   1) a proxypool server root or /clash/proxies endpoint
+#   2) a Clash YAML subscription (only ss/ssr/vmess/trojan entries are used)
+#   3) a node link list (one ss/ssr/vmess/trojan link per line, base64 allowed)
 server_url:
   - https://example.proxypoolserver.com
   - https://example.proxypoolserver.com/clash/proxies?type=vmess

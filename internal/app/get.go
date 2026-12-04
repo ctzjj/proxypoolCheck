@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -18,31 +19,35 @@ func getAllProxies() (proxies proxy.ProxyList, failedURLs []string, retErr error
 
 	for _, value := range config.Config.ServerUrl {
 		url := formatURL(value)
-		pjson, err := getProxies(url)
+		body, err := getProxies(url)
 		if err != nil {
 			log.Printf("Error when fetch %s: %s\n", url, err.Error())
 			failedURLs = append(failedURLs, url)
 			continue
 		}
-		log.Printf("Get %s line count: %d\n", url, len(pjson))
+		list, err := parseProxiesBody(body)
+		if err != nil {
+			log.Printf("Error when parse %s: %s\n", url, err.Error())
+			failedURLs = append(failedURLs, url)
+			continue
+		}
+		log.Printf("Get %s proxy count: %d\n", url, len(list))
 
-		for i, p := range pjson {
-			if i == 0 || len(p) < 2 {
+		kept := 0
+		for _, item := range list {
+			pp, ok := usableProxy(item)
+			if !ok {
 				continue
 			}
-			p = p[2:] // remove "- "
-
-			if pp, ok := convert2Proxy(p); ok {
-				if i == 1 && pp.BaseInfo().Name == "NULL" {
-					log.Println("no proxy on " + url)
-					continue
-				}
-				if config.Config.ShowRemoteSpeed == true {
-					name := strings.Replace(pp.BaseInfo().Name, " |", "_", 1)
-					pp.SetName(name)
-				}
-				proxylist = append(proxylist, pp)
+			if config.Config.ShowRemoteSpeed == true {
+				name := strings.Replace(pp.BaseInfo().Name, " |", "_", 1)
+				pp.SetName(name)
 			}
+			proxylist = append(proxylist, pp)
+			kept++
+		}
+		if kept == 0 {
+			log.Println("no usable proxy on " + url)
 		}
 	}
 
@@ -60,15 +65,40 @@ func formatURL(value string) string {
 			url = url[:len(url)-1]
 		}
 	}
-	urls := strings.Split(url, "/")
-	if urls[len(urls)-2] != "clash" {
-		url = url + "/clash/proxies"
+	if strings.Contains(url, "/clash/proxies") || looksLikeFile(url) {
+		return url
 	}
-	return url
+	return url + "/clash/proxies"
 }
 
-// get proxy strings from url
-func getProxies(url string) ([]string, error) {
+// looksLikeFile reports whether the URL already points at a concrete resource
+// (a subscription file) instead of a proxypool server root.
+func looksLikeFile(rawURL string) bool {
+	path := rawURL
+	if i := strings.Index(path, "://"); i >= 0 {
+		path = path[i+3:]
+	}
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	i := strings.LastIndex(path, "/")
+	if i < 0 {
+		return false
+	}
+	last := path[i+1:]
+	dot := strings.LastIndex(last, ".")
+	if dot <= 0 {
+		return false
+	}
+	switch strings.ToLower(last[dot:]) {
+	case ".yaml", ".yml", ".txt", ".json", ".conf", ".base64":
+		return true
+	}
+	return false
+}
+
+// get proxy body from url
+func getProxies(url string) ([]byte, error) {
 	//resp, err := http.Get(url)
 	tr := &http.Transport{
 		TLSClientConfig: &tls.Config{
@@ -77,7 +107,7 @@ func getProxies(url string) ([]string, error) {
 	}
 
 	client := &http.Client{
-		Timeout: 5 * time.Second,
+		Timeout:   20 * time.Second,
 		Transport: tr,
 	}
 	resp, err := client.Get(url)
@@ -86,11 +116,16 @@ func getProxies(url string) ([]string, error) {
 	}
 	defer resp.Body.Close()
 	body, err := ioutil.ReadAll(resp.Body)
-	proxyJson := strings.Split(string(body), "\n")
-	if len(proxyJson) < 2 {
-		return nil, errors.New("no proxy on " + url)
+	if err != nil {
+		return nil, err
 	}
-	return proxyJson, nil
+	if resp.StatusCode >= 400 {
+		return nil, errors.New("http " + resp.Status + " from " + url)
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil, errors.New("empty response from " + url)
+	}
+	return body, nil
 }
 
 // Convert json string(clash format) to proxy

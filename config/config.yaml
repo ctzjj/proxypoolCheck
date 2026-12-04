@@ -1,7 +1,13 @@
 # proxypool remote server url. Blank for http://127.0.0.1:8080
+# 三种格式都支持，可混用：
+#   1) proxypool 服务器根地址或 /clash/proxies 地址（proxies: + 每行 - {json}）
+#   2) Clash YAML 订阅（含 proxies: 列表，仅 ss/ssr/vmess/trojan 会被采用）
+#   3) 节点链接订阅（每行一条 ss/ssr/vmess/trojan 链接，可用 base64 编码）
 server_url: 
   - https://example.proxypoolserver.com
   # - https://example.proxypoolserver.com/clash/proxies?type=vmess
+  # - https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/Eternity.yml
+  # - https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub
 
 # For your local server
 request: http   # http / https
