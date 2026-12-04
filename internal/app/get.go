@@ -71,9 +71,25 @@ func formatURL(value string) string {
 	return url + "/clash/proxies"
 }
 
+// fileHosts serve raw files only, so a url on them is never a proxypool server
+// root even when it has no extension (e.g. .../Free-servers/main/sub).
+var fileHosts = []string{
+	"raw.githubusercontent.com",
+	"gist.githubusercontent.com",
+	"objects.githubusercontent.com",
+	"cdn.jsdelivr.net",
+	"gitlab.com",
+}
+
 // looksLikeFile reports whether the URL already points at a concrete resource
 // (a subscription file) instead of a proxypool server root.
 func looksLikeFile(rawURL string) bool {
+	for _, host := range fileHosts {
+		if strings.Contains(rawURL, "//"+host+"/") {
+			return true
+		}
+	}
+
 	path := rawURL
 	if i := strings.Index(path, "://"); i >= 0 {
 		path = path[i+3:]
