@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/ssrlive/proxypool/pkg/healthcheck"
 	"github.com/ssrlive/proxypool/pkg/proxy"
 	"github.com/ssrlive/proxypoolCheck/config"
 )
@@ -91,11 +90,11 @@ func downloadWithRetry(url string, proxies proxy.ProxyList) ([]byte, error) {
 		if i >= maxTries {
 			break
 		}
-		cp, err := proxyToClash(p)
+		o, err := newOutbound(p)
 		if err != nil {
 			continue
 		}
-		body, err := healthcheck.HTTPGetBodyViaProxyWithTime(cp, url, retryTimeout)
+		body, err := httpGetBody(o, url, retryTimeout)
 		if err == nil && len(body) > 100 {
 			return body, nil
 		}

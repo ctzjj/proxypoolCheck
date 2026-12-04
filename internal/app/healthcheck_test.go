@@ -1,15 +1,24 @@
 package app
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Dreamacro/clash/adapter"
-	"github.com/Dreamacro/clash/adapter/outbound"
 )
+
+// directOutbound dials without any proxy, so the probe logic can be tested
+// against local httptest servers.
+type directOutbound struct{}
+
+func (directOutbound) Name() string { return "direct" }
+
+func (directOutbound) DialContext(ctx context.Context, host, port string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+}
 
 func TestProbeAccepts204(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -17,7 +26,7 @@ func TestProbeAccepts204(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	delay, err := probeHTTP(adapter.NewProxy(outbound.NewDirect()), srv.URL, 5*time.Second)
+	delay, err := probeHTTP(directOutbound{}, srv.URL, 5*time.Second)
 	if err != nil {
 		t.Fatalf("expected success, got %v", err)
 	}
@@ -35,7 +44,7 @@ func TestProbeRejects200(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := probeHTTP(adapter.NewProxy(outbound.NewDirect()), srv.URL, 5*time.Second)
+	_, err := probeHTTP(directOutbound{}, srv.URL, 5*time.Second)
 	if err == nil || !strings.HasPrefix(err.Error(), "unexpected status") {
 		t.Fatalf("expected bad status error, got %v", err)
 	}
@@ -47,7 +56,7 @@ func TestProbeRejectsRedirect(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := probeHTTP(adapter.NewProxy(outbound.NewDirect()), srv.URL, 5*time.Second)
+	_, err := probeHTTP(directOutbound{}, srv.URL, 5*time.Second)
 	if err == nil || !strings.HasPrefix(err.Error(), "unexpected status") {
 		t.Fatalf("expected bad status error, got %v", err)
 	}
@@ -61,7 +70,7 @@ func TestProbeHonoursTimeout(t *testing.T) {
 	defer srv.Close()
 
 	start := time.Now()
-	_, err := probeHTTP(adapter.NewProxy(outbound.NewDirect()), srv.URL, 300*time.Millisecond)
+	_, err := probeHTTP(directOutbound{}, srv.URL, 300*time.Millisecond)
 	if err == nil {
 		t.Fatal("expected a timeout error")
 	}
@@ -75,7 +84,7 @@ func TestProbeDialError(t *testing.T) {
 	rawURL := srv.URL
 	srv.Close()
 
-	_, err := probeHTTP(adapter.NewProxy(outbound.NewDirect()), rawURL, time.Second)
+	_, err := probeHTTP(directOutbound{}, rawURL, time.Second)
 	if err == nil || !strings.HasPrefix(err.Error(), "dial:") {
 		t.Fatalf("expected a dial error, got %v", err)
 	}

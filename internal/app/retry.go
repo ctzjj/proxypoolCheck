@@ -1,30 +1,13 @@
 package app
 
 import (
-	"encoding/json"
 	"log"
 	"strings"
 	"time"
 
-	"github.com/Dreamacro/clash/adapter"
-	C "github.com/Dreamacro/clash/constant"
-	"github.com/ssrlive/proxypool/pkg/healthcheck"
 	"github.com/ssrlive/proxypool/pkg/proxy"
 	"github.com/ssrlive/proxypoolCheck/config"
 )
-
-func proxyToClash(p proxy.Proxy) (C.Proxy, error) {
-	pmap := make(map[string]interface{})
-	err := json.Unmarshal([]byte(p.String()), &pmap)
-	if err != nil {
-		return nil, err
-	}
-	pmap["port"] = int(pmap["port"].(float64))
-	if p.TypeName() == "vmess" {
-		pmap["alterId"] = int(pmap["alterId"].(float64))
-	}
-	return adapter.ParseProxy(pmap)
-}
 
 func retryFailedURLs(failedURLs []string, usableProxies proxy.ProxyList) proxy.ProxyList {
 	var newProxies proxy.ProxyList
@@ -44,13 +27,13 @@ func retryFailedURLs(failedURLs []string, usableProxies proxy.ProxyList) proxy.P
 				break
 			}
 
-			cp, err := proxyToClash(p)
+			o, err := newOutbound(p)
 			if err != nil {
 				log.Printf("Retry %s: convert proxy error: %s\n", urlStr, err.Error())
 				continue
 			}
 
-			body, err := healthcheck.HTTPGetBodyViaProxyWithTime(cp, urlStr, retryTimeout)
+			body, err := httpGetBody(o, urlStr, retryTimeout)
 			if err != nil {
 				log.Printf("Retry %s via %s failed (%ds timeout): %s\n",
 					urlStr, p.BaseInfo().Name, int(retryTimeout.Seconds()), err.Error())

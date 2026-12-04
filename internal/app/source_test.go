@@ -34,14 +34,43 @@ proxies:
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(list) != 2 {
-		t.Fatalf("expected 2 supported proxies, got %d", len(list))
+	if len(list) != 3 {
+		t.Fatalf("expected 3 proxies, got %d", len(list))
 	}
-	if list[0].TypeName() != "trojan" || list[1].TypeName() != "ss" {
-		t.Fatalf("unexpected types %q %q", list[0].TypeName(), list[1].TypeName())
+	if list[0].TypeName() != "trojan" || list[1].TypeName() != "ss" || list[2].TypeName() != "vless" {
+		t.Fatalf("unexpected types %q %q %q", list[0].TypeName(), list[1].TypeName(), list[2].TypeName())
 	}
 	if got := list[0].BaseInfo().Name; got != "CA 1" {
 		t.Fatalf("expected the yaml name to be preserved, got %q", got)
+	}
+	if _, ok := list[2].(*ExtProxy); !ok {
+		t.Fatalf("expected vless to be kept as an ExtProxy, got %T", list[2])
+	}
+}
+
+// Meta-only protocols must survive parsing and carry their options through.
+func TestExtProxyKeepsOptions(t *testing.T) {
+	body := []byte(`proxies:
+  - {name: "hy2", type: hysteria2, server: 5.6.7.8, port: 443, password: pw, sni: b.com, skip-cert-verify: true, obfs: salamander, obfs-password: x}
+  - {name: "at", type: anytls, server: 9.9.9.9, port: 8443, password: pw}
+`)
+	list, err := parseProxiesBody(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 proxies, got %d", len(list))
+	}
+	ext, ok := list[0].(*ExtProxy)
+	if !ok {
+		t.Fatalf("expected ExtProxy, got %T", list[0])
+	}
+	opts := ext.CloneOptions()
+	if opts["obfs"] != "salamander" || opts["sni"] != "b.com" {
+		t.Fatalf("options were not preserved: %v", opts)
+	}
+	if list[0].Identifier() == list[1].Identifier() {
+		t.Fatal("identifiers must differ between proxies")
 	}
 }
 

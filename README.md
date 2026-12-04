@@ -6,6 +6,10 @@
 This is proxy health check and provider part of proxypool. You should have had a
 [proxypool](https://github.com/ssrlive/proxypool) server available at first.
 
+The proxy core is [mihomo](https://github.com/MetaCubeX/mihomo) (Clash.Meta), so
+`ss`, `ssr`, `vmess`, `trojan`, `vless` (including reality), `hysteria2`,
+`hysteria`, `anytls` and `tuic` nodes are all dialed and published.
+
 Due to the poor availability of proceeding proxy health check on servers overseas, The best usage of this project is to run on your own server within Mainland China.
 
 ## Install&Run

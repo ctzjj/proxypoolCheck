@@ -2,8 +2,8 @@ package config
 
 import (
 	"errors"
-	"github.com/ssrlive/proxypool/pkg/tool"
 	"github.com/ghodss/yaml"
+	"github.com/ssrlive/proxypool/pkg/tool"
 	"io/ioutil"
 	"os"
 	"strings"
@@ -18,25 +18,25 @@ type RuleProvidersConfig struct {
 
 // ConfigOptions is a struct that represents config files
 type ConfigOptions struct {
-	ServerUrl          []string `json:"server_url" yaml:"server_url"`
-	Domain             string   `json:"domain" yaml:"domain"`
-	Port               string   `json:"port" yaml:"port"`
-	Request            string   `json:"request" yaml:"request"`
-	CronInterval       uint64   `json:"cron_interval" yaml:"cron_interval"`
-	ShowRemoteSpeed    bool     `json:"show_remote_speed" yaml:"show_remote_speed"`
-	HealthCheckTimeout int      `json:"healthcheck_timeout" yaml:"healthcheck_timeout"`
-	HealthCheckConnection int 	`json:"healthcheck_connection" yaml:"healthcheck_connection"`
-	HealthCheckURL        string `json:"healthcheck_url" yaml:"healthcheck_url"`
-	HealthCheckConfirmURL string `json:"healthcheck_confirm_url" yaml:"healthcheck_confirm_url"`
-	HealthCheckAttempts   int    `json:"healthcheck_attempts" yaml:"healthcheck_attempts"`
-	SpeedTest          bool     `json:"speedtest" yaml:"speedtest"`
-	SpeedConnection    int      `json:"speed_connection" yaml:"speed_connection"`
-	SpeedTimeout       int      `json:"speed_timeout" yaml:"speed_timeout"`
-	RetryWithProxy     bool     `json:"retry_with_proxy" yaml:"retry_with_proxy"`
-	RetryMaxProxies    int      `json:"retry_max_proxies" yaml:"retry_max_proxies"`
-	ProxyPort          int                `json:"proxy_port" yaml:"proxy_port"`
-	RouteStrategy      string             `json:"route_strategy" yaml:"route_strategy"`
-	RuleProviders      RuleProvidersConfig `json:"rule_providers" yaml:"rule_providers"`
+	ServerUrl             []string            `json:"server_url" yaml:"server_url"`
+	Domain                string              `json:"domain" yaml:"domain"`
+	Port                  string              `json:"port" yaml:"port"`
+	Request               string              `json:"request" yaml:"request"`
+	CronInterval          uint64              `json:"cron_interval" yaml:"cron_interval"`
+	ShowRemoteSpeed       bool                `json:"show_remote_speed" yaml:"show_remote_speed"`
+	HealthCheckTimeout    int                 `json:"healthcheck_timeout" yaml:"healthcheck_timeout"`
+	HealthCheckConnection int                 `json:"healthcheck_connection" yaml:"healthcheck_connection"`
+	HealthCheckURL        string              `json:"healthcheck_url" yaml:"healthcheck_url"`
+	HealthCheckConfirmURL string              `json:"healthcheck_confirm_url" yaml:"healthcheck_confirm_url"`
+	HealthCheckAttempts   int                 `json:"healthcheck_attempts" yaml:"healthcheck_attempts"`
+	SpeedTest             bool                `json:"speedtest" yaml:"speedtest"`
+	SpeedConnection       int                 `json:"speed_connection" yaml:"speed_connection"`
+	SpeedTimeout          int                 `json:"speed_timeout" yaml:"speed_timeout"`
+	RetryWithProxy        bool                `json:"retry_with_proxy" yaml:"retry_with_proxy"`
+	RetryMaxProxies       int                 `json:"retry_max_proxies" yaml:"retry_max_proxies"`
+	ProxyPort             int                 `json:"proxy_port" yaml:"proxy_port"`
+	RouteStrategy         string              `json:"route_strategy" yaml:"route_strategy"`
+	RuleProviders         RuleProvidersConfig `json:"rule_providers" yaml:"rule_providers"`
 }
 
 var Config ConfigOptions
@@ -58,25 +58,25 @@ func Parse(path string) error {
 		return err
 	}
 	// set default
-	if Config.ServerUrl == nil{
+	if Config.ServerUrl == nil {
 		return errors.New("config error: no server url")
 	}
-	if Config.Domain == ""{
+	if Config.Domain == "" {
 		Config.Domain = "127.0.0.1"
 	}
-	if Config.Port == ""{
+	if Config.Port == "" {
 		Config.Port = "80"
 	}
-	if Config.CronInterval == 0{
+	if Config.CronInterval == 0 {
 		Config.CronInterval = 15
 	}
-	if Config.Request == ""{
+	if Config.Request == "" {
 		Config.Request = "http"
 	}
-	if Config.HealthCheckTimeout == 0{
+	if Config.HealthCheckTimeout == 0 {
 		Config.HealthCheckTimeout = 5
 	}
-	if Config.HealthCheckConnection == 0{
+	if Config.HealthCheckConnection == 0 {
 		Config.HealthCheckConnection = 100
 	}
 	if Config.HealthCheckURL == "" {
@@ -88,7 +88,7 @@ func Parse(path string) error {
 	if Config.HealthCheckAttempts == 0 {
 		Config.HealthCheckAttempts = 2
 	}
-	if Config.SpeedConnection == 0{
+	if Config.SpeedConnection == 0 {
 		Config.SpeedConnection = 15
 	}
 	if Config.SpeedTimeout == 0 {
@@ -115,7 +115,6 @@ func Parse(path string) error {
 	}
 	return nil
 }
-
 
 // 从本地文件或者http链接读取配置文件内容
 func ReadFile(path string) ([]byte, error) {

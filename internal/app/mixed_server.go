@@ -13,9 +13,8 @@ import (
 	"sync"
 	"time"
 
-	C "github.com/Dreamacro/clash/constant"
-	appcache "github.com/ssrlive/proxypoolCheck/internal/cache"
 	"github.com/ssrlive/proxypool/pkg/proxy"
+	appcache "github.com/ssrlive/proxypoolCheck/internal/cache"
 )
 
 func StartMixedProxy(addr string) error {
@@ -51,34 +50,15 @@ func handleMixedConn(conn net.Conn) {
 	}
 }
 
-func resolveTarget(host string, portStr string) (*C.Metadata, error) {
-	ip := net.ParseIP(host)
-	meta := &C.Metadata{
-		NetWork: C.TCP,
-		DstPort: portStr,
-	}
-	if ip != nil {
-		if ip.To4() != nil {
-			meta.AddrType = C.AtypIPv4
-		} else {
-			meta.AddrType = C.AtypIPv6
-		}
-		meta.DstIP = ip
-	} else {
-		meta.AddrType = C.AtypDomainName
-		meta.Host = host
-	}
-	return meta, nil
-}
-
-func dialSelectedProxy(meta *C.Metadata) (net.Conn, error) {
+// dialSelectedProxy dials host:port through the currently selected proxy.
+func dialSelectedProxy(host, portStr string) (net.Conn, error) {
 	name := GetSelectedProxyName()
 	if name == "" {
 		return nil, fmt.Errorf("no proxy selected")
 	}
 
 	proxies := appcache.GetProxies("proxies")
-	var targetProxy interface{}
+	var targetProxy proxy.Proxy
 	for _, p := range proxies {
 		if p.BaseInfo().Name == name {
 			targetProxy = p
@@ -89,7 +69,7 @@ func dialSelectedProxy(meta *C.Metadata) (net.Conn, error) {
 		return nil, fmt.Errorf("selected proxy %q not found in cache", name)
 	}
 
-	cp, err := proxyToClash(targetProxy.(proxy.Proxy))
+	o, err := newOutbound(targetProxy)
 	if err != nil {
 		return nil, fmt.Errorf("convert proxy: %w", err)
 	}
@@ -97,7 +77,7 @@ func dialSelectedProxy(meta *C.Metadata) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	return cp.DialContext(ctx, meta)
+	return o.DialContext(ctx, host, portStr)
 }
 
 func dialSelectedOrDirect(host, portStr string) (net.Conn, error) {
@@ -105,11 +85,7 @@ func dialSelectedOrDirect(host, portStr string) (net.Conn, error) {
 	if GetRuleManager().ShouldDirect(addr) {
 		return net.DialTimeout("tcp", addr, 10*time.Second)
 	}
-	meta, err := resolveTarget(host, portStr)
-	if err != nil {
-		return nil, err
-	}
-	return dialSelectedProxy(meta)
+	return dialSelectedProxy(host, portStr)
 }
 
 // --- SOCKS5 ---
@@ -258,10 +234,8 @@ func relay(localReader *bufio.Reader, localWriter net.Conn, remote net.Conn) {
 	wg.Wait()
 }
 
-func ResolveTargetForTest(host, port string) (*C.Metadata, error) {
-	return resolveTarget(host, port)
-}
-
-func DialSelectedProxyForTest(meta *C.Metadata) (net.Conn, error) {
-	return dialSelectedProxy(meta)
+// DialSelectedProxyForTest opens a connection through the selected proxy,
+// used by the UI connection test.
+func DialSelectedProxyForTest(host, port string) (net.Conn, error) {
+	return dialSelectedProxy(host, port)
 }

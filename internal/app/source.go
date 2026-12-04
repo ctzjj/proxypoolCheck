@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -111,8 +112,16 @@ func parseClashYAML(text string) proxy.ProxyList {
 
 func safeClashProxy(item map[string]interface{}) (p proxy.Proxy) {
 	name, _ := item["name"].(string)
-	if _, ok := item["type"].(string); !ok {
+	typ, ok := item["type"].(string)
+	if !ok {
 		return nil
+	}
+	if extTypes[typ] {
+		ext := NewExtProxy(item)
+		if ext.Base.Server == "" || ext.Base.Port == 0 {
+			return nil
+		}
+		return ext
 	}
 	defer func() {
 		if recover() != nil {
@@ -133,6 +142,16 @@ func safeClashProxy(item map[string]interface{}) (p proxy.Proxy) {
 	return pp
 }
 
+// extTypes lists the protocols proxypool has no native type for; they are kept
+// as ExtProxy and dialed by the Meta core.
+var extTypes = map[string]bool{
+	"vless":     true,
+	"hysteria2": true,
+	"hysteria":  true,
+	"anytls":    true,
+	"tuic":      true,
+}
+
 // parseLineFormat handles "- {json}" lines and raw proxy links.
 func parseLineFormat(text string) proxy.ProxyList {
 	var out proxy.ProxyList
@@ -149,7 +168,7 @@ func parseLineFormat(text string) proxy.ProxyList {
 		}
 
 		if strings.HasPrefix(line, "{") {
-			if p, ok := convert2Proxy(line); ok {
+			if p := parseJSONLine(line); p != nil {
 				out = append(out, p)
 			}
 			continue
@@ -169,6 +188,33 @@ func parseLineFormat(text string) proxy.ProxyList {
 // the GeoIP database, and that database is not shipped with this build (the
 // embedded asset is only a loader stub), so every lookup would panic. The
 // per-protocol parsers below do not touch GeoIP.
+// parseJSONLine decodes a proxypool style single line JSON object. Meta-only
+// protocols are routed to ExtProxy so they survive the pipeline.
+func parseJSONLine(line string) (p proxy.Proxy) {
+	defer func() {
+		if recover() != nil {
+			p = nil
+		}
+	}()
+
+	var opts map[string]interface{}
+	if err := json.Unmarshal([]byte(line), &opts); err != nil {
+		return nil
+	}
+	typ, _ := opts["type"].(string)
+	if extTypes[typ] {
+		e := NewExtProxy(opts)
+		if e.Base.Server == "" || e.Base.Port == 0 {
+			return nil
+		}
+		return e
+	}
+	if pp, ok := convert2Proxy(line); ok {
+		return pp
+	}
+	return nil
+}
+
 func safeLinkProxy(link string) (p proxy.Proxy) {
 	defer func() {
 		if recover() != nil {

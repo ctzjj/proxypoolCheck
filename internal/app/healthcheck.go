@@ -6,15 +6,11 @@ import (
 	"io"
 	"io/ioutil"
 	"log"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
 
-	C "github.com/Dreamacro/clash/constant"
-	"github.com/ssrlive/proxypool/pkg/healthcheck"
 	"github.com/ssrlive/proxypool/pkg/proxy"
 	"github.com/ssrlive/proxypoolCheck/config"
 )
@@ -35,45 +31,21 @@ const (
 	defaultConfirmCheckURL = "https://www.gstatic.com/generate_204"
 )
 
-func probeURLMetadata(rawURL string) (C.Metadata, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return C.Metadata{}, err
-	}
-	port := u.Port()
-	if port == "" {
-		switch u.Scheme {
-		case "https":
-			port = "443"
-		case "http":
-			port = "80"
-		default:
-			return C.Metadata{}, fmt.Errorf("unsupported scheme %q", u.Scheme)
-		}
-	}
-	return C.Metadata{
-		NetWork:  C.TCP,
-		AddrType: C.AtypDomainName,
-		Host:     u.Hostname(),
-		DstPort:  port,
-	}, nil
-}
-
-// probeProxy dials rawURL through cp and reports the round-trip delay.
+// probeProxy dials rawURL through the outbound and reports the round-trip delay.
 // A proxy is only considered alive when the request succeeds and returns
 // exactly http.StatusNoContent, the documented answer of generate_204.
 //
 // Some clash adapters do not honour context cancellation, so the probe also
 // runs under a hard wall-clock deadline; otherwise one stuck dial would block
 // a worker slot forever.
-func probeProxy(cp C.Proxy, rawURL string, timeout time.Duration) (uint16, error) {
+func probeProxy(o Outbound, rawURL string, timeout time.Duration) (uint16, error) {
 	type result struct {
 		delay uint16
 		err   error
 	}
 	ch := make(chan result, 1)
 	go func() {
-		delay, err := probeHTTP(cp, rawURL, timeout)
+		delay, err := probeHTTP(o, rawURL, timeout)
 		ch <- result{delay, err}
 	}()
 
@@ -86,15 +58,15 @@ func probeProxy(cp C.Proxy, rawURL string, timeout time.Duration) (uint16, error
 	}
 }
 
-func probeHTTP(cp C.Proxy, rawURL string, timeout time.Duration) (uint16, error) {
+func probeHTTP(o Outbound, rawURL string, timeout time.Duration) (uint16, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	addr, err := probeURLMetadata(rawURL)
+	host, port, err := targetFromURL(rawURL)
 	if err != nil {
 		return 0, err
 	}
-	conn, err := cp.DialContext(ctx, &addr)
+	conn, err := o.DialContext(ctx, host, port)
 	if err != nil {
 		return 0, fmt.Errorf("dial: %w", err)
 	}
@@ -106,19 +78,8 @@ func probeHTTP(cp C.Proxy, rawURL string, timeout time.Duration) (uint16, error)
 	}
 	req = req.WithContext(ctx)
 
-	tr := &http.Transport{
-		Dial:                func(string, string) (net.Conn, error) { return conn, nil },
-		TLSHandshakeTimeout: timeout,
-		DisableKeepAlives:   true,
-	}
-	defer tr.CloseIdleConnections()
-
-	client := &http.Client{
-		Transport: tr,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	client, cleanup := httpClientOver(conn, timeout)
+	defer cleanup()
 
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -198,13 +159,13 @@ func probeOne(p proxy.Proxy, rawURL string, timeout time.Duration, attempts int)
 		}
 	}()
 
-	cp, err := proxyToClash(p)
+	o2, err := newOutbound(p)
 	if err != nil {
 		o.err = fmt.Errorf("convert: %w", err)
 		return
 	}
 	for a := 0; a < attempts; a++ {
-		delay, err := probeProxy(cp, rawURL, timeout)
+		delay, err := probeProxy(o2, rawURL, timeout)
 		if err == nil {
 			o.delay, o.err = delay, nil
 			return
@@ -254,14 +215,7 @@ func checkPool(proxies proxy.ProxyList, rawURL string, workers int, timeout time
 	for r := range out {
 		if r.err == nil {
 			passed = append(passed, r.p)
-			if ps, ok := healthcheck.ProxyStats.Find(r.p); ok {
-				ps.UpdatePSDelay(r.delay)
-			} else {
-				healthcheck.ProxyStats = append(healthcheck.ProxyStats, healthcheck.Stat{
-					Id:    r.p.Identifier(),
-					Delay: r.delay,
-				})
-			}
+			ProxyStats.SetDelay(r.p.Identifier(), r.delay)
 			continue
 		}
 		stats.record(r.err, proxyName(r.p))

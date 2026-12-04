@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ssrlive/proxypool/pkg/healthcheck"
-	"github.com/ssrlive/proxypool/pkg/provider"
+	"github.com/ssrlive/proxypool/pkg/proxy"
 	"github.com/ssrlive/proxypoolCheck/config"
 	"github.com/ssrlive/proxypoolCheck/internal/app"
 	appcache "github.com/ssrlive/proxypoolCheck/internal/cache"
+
 	"github.com/gin-contrib/cache"
 	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
@@ -101,99 +101,12 @@ func setupRouter() {
 		})
 	})
 	router.GET("/clash/proxies", func(c *gin.Context) {
-		proxyTypes := c.DefaultQuery("type", "")
-		proxyCountry := c.DefaultQuery("c", "")
-		proxyNotCountry := c.DefaultQuery("nc", "")
-		proxySpeed := c.DefaultQuery("speed", "")
-		proxyFilter := c.DefaultQuery("filter", "")
-		text := ""
-		if proxyTypes == "" && proxyCountry == "" && proxyNotCountry == "" && proxySpeed == "" && proxyFilter == "" {
-			text = appcache.GetString("clashproxies") // A string. To show speed in this if condition, this must be updated after speedtest
-			if text == "" {
-				proxies := appcache.GetProxies("proxies")
-				clash := provider.Clash{
-					Base: provider.Base{
-						Proxies: &proxies,
-					},
-				}
-				text = clash.Provide() // 根据Query筛选节点
-				appcache.SetString("clashproxies", text)
-			}
-		} else if proxyTypes == "all" {
-			proxies := appcache.GetProxies("allproxies")
-			clash := provider.Clash{
-				provider.Base{
-					Proxies:    &proxies,
-					Types:      proxyTypes,
-					Country:    proxyCountry,
-					NotCountry: proxyNotCountry,
-					Speed:      proxySpeed,
-					Filter:     proxyFilter,
-				},
-			}
-			text = clash.Provide() // 根据Query筛选节点
-		} else {
-			proxies := appcache.GetProxies("proxies")
-			clash := provider.Clash{
-				provider.Base{
-					Proxies:    &proxies,
-					Types:      proxyTypes,
-					Country:    proxyCountry,
-					NotCountry: proxyNotCountry,
-					Speed:      proxySpeed,
-					Filter:     proxyFilter,
-				},
-			}
-			text = clash.Provide() // 根据Query筛选节点
-		}
-		c.String(200, text)
+		filter := queryFilter(c)
+		c.String(200, provideCache(c, "clashproxies", filter, app.ProvideClash))
 	})
 	router.GET("/surge/proxies", func(c *gin.Context) {
-		proxyTypes := c.DefaultQuery("type", "")
-		proxyCountry := c.DefaultQuery("c", "")
-		proxyNotCountry := c.DefaultQuery("nc", "")
-		proxySpeed := c.DefaultQuery("speed", "")
-		proxyFilter := c.DefaultQuery("filter", "")
-		text := ""
-		if proxyTypes == "" && proxyCountry == "" && proxyNotCountry == "" && proxySpeed == "" {
-			text = appcache.GetString("surgeproxies") // A string. To show speed in this if condition, this must be updated after speedtest
-			if text == "" {
-				proxies := appcache.GetProxies("proxies")
-				surge := provider.Surge{
-					Base: provider.Base{
-						Proxies: &proxies,
-					},
-				}
-				text = surge.Provide()
-				appcache.SetString("surgeproxies", text)
-			}
-		} else if proxyTypes == "all" {
-			proxies := appcache.GetProxies("allproxies")
-			surge := provider.Surge{
-				Base: provider.Base{
-					Proxies:    &proxies,
-					Types:      proxyTypes,
-					Country:    proxyCountry,
-					NotCountry: proxyNotCountry,
-					Speed:      proxySpeed,
-					Filter:     proxyFilter,
-				},
-			}
-			text = surge.Provide()
-		} else {
-			proxies := appcache.GetProxies("proxies")
-			surge := provider.Surge{
-				Base: provider.Base{
-					Proxies:    &proxies,
-					Types:      proxyTypes,
-					Country:    proxyCountry,
-					NotCountry: proxyNotCountry,
-					Filter:     proxyFilter,
-				},
-			}
-			text = surge.Provide()
-		}
-		c.String(200, text)
+		filter := queryFilter(c)
+		c.String(200, provideCache(c, "surgeproxies", filter, app.ProvideSurge))
 	})
 	router.GET("/forceupdate", func(c *gin.Context) {
 		err := app.InitApp()
@@ -218,8 +131,8 @@ func setupRouter() {
 				Type: p.TypeName(),
 				Port: p.BaseInfo().Port,
 			}
-			if stat, ok := healthcheck.ProxyStats.Find(p); ok {
-				info.Delay = int(stat.Delay)
+			if delay, ok := app.ProxyStats.Delay(p.Identifier()); ok {
+				info.Delay = int(delay)
 			}
 			list = append(list, info)
 		}
@@ -236,8 +149,8 @@ func setupRouter() {
 		var delay int
 		for _, p := range proxies {
 			if p.BaseInfo().Name == name {
-				if stat, ok := healthcheck.ProxyStats.Find(p); ok {
-					delay = int(stat.Delay)
+				if d, ok := app.ProxyStats.Delay(p.Identifier()); ok {
+					delay = int(d)
 				}
 				break
 			}
@@ -260,12 +173,7 @@ func setupRouter() {
 
 		app.SelectProxyName(req.Name)
 
-		meta, err := app.ResolveTargetForTest("www.gstatic.com", "80")
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"name": req.Name, "status": "failed", "error": err.Error()})
-			return
-		}
-		conn, err := app.DialSelectedProxyForTest(meta)
+		conn, err := app.DialSelectedProxyForTest("www.gstatic.com", "80")
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"name": req.Name, "status": "failed", "error": err.Error()})
 			return
@@ -276,8 +184,8 @@ func setupRouter() {
 		var delay int
 		for _, p := range proxies {
 			if p.BaseInfo().Name == req.Name {
-				if stat, ok := healthcheck.ProxyStats.Find(p); ok {
-					delay = int(stat.Delay)
+				if d, ok := app.ProxyStats.Delay(p.Identifier()); ok {
+					delay = int(d)
 				}
 				break
 			}
@@ -330,6 +238,37 @@ func Run() {
 
 // requestOrigin 返回客户端访问本服务时实际使用的协议和 Host（域名[:端口]）。
 // 优先采用反代会传递的 X-Forwarded-* 头，其次用请求本身的 TLS 状态和 Host 头。
+func queryFilter(c *gin.Context) app.QueryFilter {
+	return app.QueryFilter{
+		Types:      c.DefaultQuery("type", ""),
+		Country:    c.DefaultQuery("c", ""),
+		NotCountry: c.DefaultQuery("nc", ""),
+		Speed:      c.DefaultQuery("speed", ""),
+		Filter:     c.DefaultQuery("filter", ""),
+	}
+}
+
+// provideCache renders a provider body, caching only the unfiltered variant
+// because the cached text is what the default subscription url returns.
+func provideCache(c *gin.Context, cacheKey string, filter app.QueryFilter, render func(proxy.ProxyList, app.QueryFilter) string) string {
+	if filter.IsZero() {
+		if text := appcache.GetString(cacheKey); text != "" {
+			return text
+		}
+	}
+
+	source := "proxies"
+	if filter.Types == "all" {
+		source = "allproxies"
+	}
+	text := render(appcache.GetProxies(source), filter)
+
+	if filter.IsZero() {
+		appcache.SetString(cacheKey, text)
+	}
+	return text
+}
+
 func requestOrigin(c *gin.Context) (scheme string, host string, ok bool) {
 	host = c.Request.Host
 	if xf := c.GetHeader("X-Forwarded-Host"); xf != "" {
